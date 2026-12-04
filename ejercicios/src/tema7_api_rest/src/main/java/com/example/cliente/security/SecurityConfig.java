@@ -33,6 +33,8 @@ public class SecurityConfig {
      *    - crear pedidos (POST), disponible para: ADMIN y SALES
      *    - el resto de /api/clientes (crear, editar y borrar clientes), disponible para: solo ADMIN
      *    - /hola, disponible para: cualquier usuario logueado
+     *    - /api/informes/metricas (estado de la cola y los hilos), disponible para: solo ADMIN
+     *    - el resto de /api/informes (pedir, consultar y notificacion SSE), disponible para: ADMIN, SALES y USER
      *    - cualquier otra ruta: denegada, error 403
      * 4. usuario y contraseña viajan en la cabecera
      * @param http configuracion de seguridad de Spring
@@ -41,6 +43,10 @@ public class SecurityConfig {
      */
     @Bean
     public SecurityFilterChain normas(HttpSecurity http) throws Exception {
+        /*
+        De lo concreto a lo general, se aplica la primera regla que coincide (como un if/else if)
+        /concreto ANTES QUE /general (/**), porque si no, la general se aplica primero y la concreta nunca se evalúa.
+         */
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(sesion -> sesion.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(rutas -> rutas
@@ -58,6 +64,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/clientes/**").hasRole("ADMIN")
                         // ruta de prueba, cualquiera con login
                         .requestMatchers("/hola").authenticated()
+                        // metricas de la cola y los hilos, solo ADMIN (va antes que la siguiente)
+                        .requestMatchers("/api/informes/metricas").hasRole("ADMIN")
+                        // pedir informes, ver su estado y escuchar la notificacion SSE, los tres roles
+                        .requestMatchers("/api/informes/**").hasAnyRole("ADMIN", "SALES", "USER")
                         // el resto denegado por defecto (403)
                         .anyRequest().denyAll())
                 .httpBasic(Customizer.withDefaults());
