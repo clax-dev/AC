@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · WebSocket puro</title>
+<style>
+  :root { --verde:#1f4d3a; --claro:#e8f3ec; --borde:#cfe3d6; --rojo:#a12a2a; --ambar:#9a6a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui, Segoe UI, sans-serif; background:#f6f8f7; color:#1b2a22; }
+  header { background:var(--verde); color:#fff; padding:14px 24px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:2px 0 0; opacity:.85; font-size:13px; }
+  .pestana { font-family:monospace; background:#fff2; padding:4px 8px; border-radius:6px; }
+  main { max-width:1000px; margin:0 auto; padding:16px; }
+  .barra { display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:#fff; border:1px solid var(--borde); border-radius:10px; padding:12px; }
+  button { padding:8px 14px; border:0; border-radius:6px; background:var(--verde); color:#fff; cursor:pointer; }
+  button.sec { background:#fff; color:var(--verde); border:1px solid var(--verde); }
+  .estado { font-weight:600; padding:4px 10px; border-radius:20px; }
+  .on { background:var(--claro); color:var(--verde); }
+  .off { background:#f7e3e3; color:var(--rojo); }
+  .rec { background:#fbf0d6; color:var(--ambar); }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:12px 0; }
+  .kpi { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:10px; }
+  .kpi b { font-size:24px; display:block; }
+  section { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:12px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:6px; border-bottom:1px solid #edf2ef; }
+  tr.nuevo { animation:flash 1.5s; }
+  @keyframes flash { from { background:#ffe9a8; } to { background:transparent; } }
+  .tag { font-size:12px; padding:2px 6px; border-radius:4px; background:var(--claro); font-family:monospace; }
+  .tag.CLIENTE_ESTADO { background:#e3ecf7; }
+  .tag.SISTEMA { background:#eee; }
+  small { color:#5b6b62; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>WebSocket puro · Pedidos y clientes en directo</h1>
+    <p>TextWebSocketHandler · <code id="url"></code> · sin broker: el servidor envía todo a todas las sesiones</p>
+  </div>
+  <span class="pestana" id="pestana"></span>
+</header>
+<main>
+  <div class="barra">
+    <span class="estado off" id="estado">Desconectado</span>
+    <button id="conectar">Conectar</button>
+    <button class="sec" id="desconectar">Desconectar</button>
+    <label><input type="checkbox" id="auto" checked> Reconexión automática</label>
+    <small id="detalle"></small>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><small>Pedidos recibidos</small><b id="nPedidos">0</b></div>
+    <div class="kpi"><small>Cambios de estado de cliente</small><b id="nClientes">0</b></div>
+    <div class="kpi"><small>Reconexiones</small><b id="nReconexiones">0</b></div>
+  </div>
+
+  <section>
+    <table>
+      <thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th></tr></thead>
+      <tbody id="eventos"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+  // ===== estado de la pagina =====
+  const URL_WS = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/puro';
+  const PESTANA = 'pestaña ' + Math.random().toString(36).slice(2, 6);   // distingue dos pestañas en las capturas
+  let socket = null;
+  let cierreManual = false;        // true si el usuario pulsa Desconectar: entonces NO se reconecta
+  let intento = 0;                 // para la espera creciente entre reintentos
+  const contador = { pedidos: 0, clientes: 0, reconexiones: 0 };
+
+  document.getElementById('url').textContent = URL_WS;
+  document.getElementById('pestana').textContent = PESTANA;
+  document.title = 'WS puro · ' + PESTANA;
+
+  // ===== ciclo de vida de la conexion =====
+  function conectar() {
+    if (socket && socket.readyState <= WebSocket.OPEN) return;   // ya conectando o conectado
+    cierreManual = false;
+    pintarEstado('rec', 'Conectando…');
+    socket = new WebSocket(URL_WS);                            // handshake HTTP -> 101 Switching Protocols
+
+    socket.onopen = () => {
+      if (intento > 0) { contador.reconexiones++; pintarContadores(); }
+      intento = 0;
+      pintarEstado('on', 'Conectado');
+      fila('SISTEMA', 'Conexión abierta (' + PESTANA + ')');
+    };
+
+    socket.onmessage = (e) => {                                // llega un frame de texto con JSON
+      const n = JSON.parse(e.data);
+      if (n.tipo === 'CONEXION') {
+        document.getElementById('detalle').textContent = 'Sesiones abiertas en el servidor: ' + n.datos.sesiones;
+        return;
+      }
+      if (n.tipo === 'PEDIDO_CREADO') {
+        contador.pedidos++;
+        const p = n.datos.pedido;
+        fila(n.tipo, `Pedido #${p.id} · cliente ${n.datos.clienteCodigo} (id ${p.clienteId}) · ${p.total} € · ${p.fecha}`);
+      } else if (n.tipo === 'CLIENTE_ESTADO') {
+        contador.clientes++;
+        const c = n.datos;
+        fila(n.tipo, `Cliente ${c.codigo} (id ${c.id}) → ${c.activo ? 'ACTIVO' : 'INACTIVO'}`);
+      }
+      pintarContadores();
+    };
+
+    socket.onclose = (e) => {
+      fila('SISTEMA', `Conexión cerrada (código ${e.code}${cierreManual ? ', manual' : ''})`);
+      if (!cierreManual && document.getElementById('auto').checked) {
+        const espera = Math.min(1000 * 2 ** intento, 10000);   // 1 s, 2 s, 4 s, 8 s, 10 s...
+        intento++;
+        pintarEstado('rec', `Reconectando en ${espera / 1000} s (intento ${intento})`);
+        setTimeout(conectar, espera);
+      } else {
+        pintarEstado('off', 'Desconectado');
+      }
+    };
+
+    socket.onerror = () => fila('SISTEMA', 'Error de transporte');   // despues siempre llega onclose
+  }
+
+  function desconectar() {
+    cierreManual = true;
+    if (socket) socket.close(1000, 'cierre manual');
+  }
+
+  // ===== pintar =====
+  function pintarEstado(clase, texto) {
+    const el = document.getElementById('estado');
+    el.className = 'estado ' + clase;
+    el.textContent = texto;
+  }
+  function pintarContadores() {
+    document.getElementById('nPedidos').textContent = contador.pedidos;
+    document.getElementById('nClientes').textContent = contador.clientes;
+    document.getElementById('nReconexiones').textContent = contador.reconexiones;
+  }
+  function fila(tipo, detalle) {
+    const tr = document.createElement('tr');
+    tr.className = 'nuevo';
+    const hora = new Date().toLocaleTimeString('es-ES');
+    tr.innerHTML = `<td>${hora}</td><td><span class="tag ${tipo}"></span></td><td></td>`;
+    tr.querySelector('.tag').textContent = tipo;       // textContent: no se interpreta HTML que venga del servidor
+    tr.lastElementChild.textContent = detalle;
+    document.getElementById('eventos').prepend(tr);
+  }
+
+  document.getElementById('conectar').onclick = conectar;
+  document.getElementById('desconectar').onclick = desconectar;
+  conectar();
+</script>
+</body>
+</html>

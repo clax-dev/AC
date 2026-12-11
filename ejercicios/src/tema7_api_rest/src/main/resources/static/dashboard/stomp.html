@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · STOMP</title>
+<!-- cliente STOMP para el navegador (@stomp/stompjs): monta los frames CONNECT / SUBSCRIBE / MESSAGE sobre el WebSocket -->
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+<style>
+  :root { --azul:#1d3f66; --claro:#e6eef8; --borde:#cbd8e8; --rojo:#a12a2a; --ambar:#9a6a00; --verde:#1f4d3a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui, Segoe UI, sans-serif; background:#f5f7fa; color:#17222f; }
+  header { background:var(--azul); color:#fff; padding:14px 24px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:2px 0 0; opacity:.85; font-size:13px; }
+  .pestana { font-family:monospace; background:#fff2; padding:4px 8px; border-radius:6px; }
+  main { max-width:1100px; margin:0 auto; padding:16px; }
+  .barra { display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:#fff; border:1px solid var(--borde); border-radius:10px; padding:12px; }
+  button { padding:8px 14px; border:0; border-radius:6px; background:var(--azul); color:#fff; cursor:pointer; }
+  button.sec { background:#fff; color:var(--azul); border:1px solid var(--azul); }
+  .estado { font-weight:600; padding:4px 10px; border-radius:20px; }
+  .on { background:#e3f2e8; color:var(--verde); }
+  .off { background:#f7e3e3; color:var(--rojo); }
+  .rec { background:#fbf0d6; color:var(--ambar); }
+  .subs { display:flex; gap:14px; }
+  .subs label { font-family:monospace; }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:12px 0; }
+  .kpi { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:10px; }
+  .kpi b { font-size:24px; display:block; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:800px){ .grid { grid-template-columns:1fr; } }
+  section { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:12px; }
+  h2 { font-size:15px; margin:0 0 8px; font-family:monospace; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:6px; border-bottom:1px solid #edf1f6; }
+  tr.nuevo { animation:flash 1.5s; }
+  @keyframes flash { from { background:#ffe9a8; } to { background:transparent; } }
+  pre { margin:12px 0 0; background:#0f1b2a; color:#b9d3f0; font-size:12px; padding:10px; border-radius:10px; max-height:180px; overflow:auto; }
+  small { color:#5b6878; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>STOMP · Pedidos y clientes en directo</h1>
+    <p>@EnableWebSocketMessageBroker · <code id="url"></code> · el broker reparte por destino (/topic/…)</p>
+  </div>
+  <span class="pestana" id="pestana"></span>
+</header>
+<main>
+  <div class="barra">
+    <span class="estado off" id="estado">Desconectado</span>
+    <button id="conectar">Conectar</button>
+    <button class="sec" id="desconectar">Desconectar</button>
+    <label><input type="checkbox" id="auto" checked> Reconexión automática</label>
+    <span class="subs">
+      <label><input type="checkbox" data-topic="/topic/pedidos" checked> /topic/pedidos</label>
+      <label><input type="checkbox" data-topic="/topic/clientes" checked> /topic/clientes</label>
+    </span>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><small>Mensajes en /topic/pedidos</small><b id="nPedidos">0</b></div>
+    <div class="kpi"><small>Mensajes en /topic/clientes</small><b id="nClientes">0</b></div>
+    <div class="kpi"><small>Reconexiones</small><b id="nReconexiones">0</b></div>
+  </div>
+
+  <div class="grid">
+    <section>
+      <h2>/topic/pedidos</h2>
+      <table><thead><tr><th>Hora</th><th>Pedido</th><th>Cliente</th><th>Total</th></tr></thead>
+        <tbody id="tPedidos"></tbody></table>
+    </section>
+    <section>
+      <h2>/topic/clientes</h2>
+      <table><thead><tr><th>Hora</th><th>Cliente</th><th>Estado</th></tr></thead>
+        <tbody id="tClientes"></tbody></table>
+    </section>
+  </div>
+
+  <pre id="frames">Frames STOMP (CONNECT, SUBSCRIBE, MESSAGE…)</pre>
+</main>
+
+<script>
+  const URL_WS = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/stomp';
+  const PESTANA = 'pestaña ' + Math.random().toString(36).slice(2, 6);
+  const RETARDO_RECONEXION = 3000;
+  const suscripciones = {};          // destino -> objeto subscription (para poder hacer unsubscribe)
+  const contador = { pedidos: 0, clientes: 0, reconexiones: 0 };
+  let conectadoAntes = false;
+
+  document.getElementById('url').textContent = URL_WS;
+  document.getElementById('pestana').textContent = PESTANA;
+  document.title = 'STOMP · ' + PESTANA;
+
+  // ===== cliente STOMP: la libreria gestiona el WebSocket, los frames y la reconexion =====
+  const cliente = new StompJs.Client({
+    brokerURL: URL_WS,
+    reconnectDelay: RETARDO_RECONEXION,        // 0 = sin reconexion automatica
+    debug: (texto) => frame(texto),
+  });
+
+  // CONNECTED recibido: hay que (re)suscribirse, las suscripciones mueren con la conexion
+  cliente.onConnect = () => {
+    if (conectadoAntes) { contador.reconexiones++; pintarContadores(); }
+    conectadoAntes = true;
+    pintarEstado('on', 'Conectado (STOMP CONNECTED)');
+    document.querySelectorAll('[data-topic]').forEach(chk => { if (chk.checked) suscribir(chk.dataset.topic); });
+  };
+
+  cliente.onWebSocketClose = () => {
+    Object.keys(suscripciones).forEach(d => delete suscripciones[d]);
+    if (cliente.active && cliente.reconnectDelay > 0) {
+      pintarEstado('rec', `Reconectando en ${RETARDO_RECONEXION / 1000} s…`);
+    } else {
+      pintarEstado('off', 'Desconectado');
+    }
+  };
+
+  cliente.onStompError = (f) => frame('ERROR: ' + f.headers.message);
+
+  // ===== suscripciones por destino =====
+  function suscribir(destino) {
+    if (!cliente.connected || suscripciones[destino]) return;
+    suscripciones[destino] = cliente.subscribe(destino, (mensaje) => {   // frame MESSAGE
+      const n = JSON.parse(mensaje.body);
+      if (destino === '/topic/pedidos') {
+        contador.pedidos++;
+        const p = n.datos.pedido;
+        fila('tPedidos', ['#' + p.id, n.datos.clienteCodigo + ' (id ' + p.clienteId + ')', p.total + ' €']);
+      } else {
+        contador.clientes++;
+        const c = n.datos;
+        fila('tClientes', [c.codigo + ' (id ' + c.id + ')', c.activo ? 'ACTIVO' : 'INACTIVO']);
+      }
+      pintarContadores();
+    });
+  }
+
+  function desuscribir(destino) {
+    if (suscripciones[destino]) {
+      suscripciones[destino].unsubscribe();                               // frame UNSUBSCRIBE
+      delete suscripciones[destino];
+    }
+  }
+
+  document.querySelectorAll('[data-topic]').forEach(chk =>
+    chk.onchange = () => chk.checked ? suscribir(chk.dataset.topic) : desuscribir(chk.dataset.topic));
+
+  document.getElementById('auto').onchange = (e) => cliente.reconnectDelay = e.target.checked ? RETARDO_RECONEXION : 0;
+
+  document.getElementById('conectar').onclick = () => {
+    if (cliente.active) return;
+    pintarEstado('rec', 'Conectando…');
+    cliente.activate();
+  };
+  document.getElementById('desconectar').onclick = () => cliente.deactivate();   // DISCONNECT + cierre limpio
+
+  // ===== pintar =====
+  function pintarEstado(clase, texto) {
+    const el = document.getElementById('estado');
+    el.className = 'estado ' + clase;
+    el.textContent = texto;
+  }
+  function pintarContadores() {
+    document.getElementById('nPedidos').textContent = contador.pedidos;
+    document.getElementById('nClientes').textContent = contador.clientes;
+    document.getElementById('nReconexiones').textContent = contador.reconexiones;
+  }
+  function fila(tabla, celdas) {
+    const tr = document.createElement('tr');
+    tr.className = 'nuevo';
+    [new Date().toLocaleTimeString('es-ES'), ...celdas].forEach(texto => {
+      const td = document.createElement('td');
+      td.textContent = texto;                            // textContent: no se interpreta HTML del servidor
+      tr.appendChild(td);
+    });
+    document.getElementById(tabla).prepend(tr);
+  }
+  function frame(texto) {
+    const pre = document.getElementById('frames');
+    pre.textContent += '\n' + new Date().toLocaleTimeString('es-ES') + '  ' + texto.split('\n')[0];
+    pre.scrollTop = pre.scrollHeight;
+  }
+
+  pintarEstado('rec', 'Conectando…');
+  cliente.activate();
+</script>
+</body>
+</html>
