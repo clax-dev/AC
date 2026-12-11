@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>DAM2 · WebSocket puro vs STOMP · Guillermo Prat</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1b2430; margin: 0; }
+  h1 { font-size: 18pt; margin: 0 0 2mm; }
+  .sub { color: #5a6676; margin: 0 0 6mm; font-size: 10pt; }
+  h2 { font-size: 13pt; border-bottom: 2px solid #1d3f66; padding-bottom: 1mm; margin: 6mm 0 3mm; }
+  h3 { font-size: 11pt; margin: 4mm 0 1.5mm; color: #1d3f66; }
+  p, li { margin: 0 0 1.8mm; }
+  ul { margin: 0 0 2mm; padding-left: 5mm; }
+  code { font-family: Consolas, monospace; font-size: 9pt; background: #eef2f7; padding: 0 1mm; border-radius: 1mm; }
+  table { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 2mm 0 3mm; }
+  th, td { border: 1px solid #cbd5e1; padding: 1.2mm 1.8mm; vertical-align: top; text-align: left; }
+  th { background: #e6eef8; }
+  .flujo { font-family: Consolas, monospace; font-size: 8.5pt; background: #f4f7fb; border: 1px solid #d7e0ec; border-radius: 2mm; padding: 2.5mm; white-space: pre; margin: 2mm 0 3mm; }
+  .personal { border-left: 3px solid #1d3f66; padding-left: 3mm; }
+  .salto { break-before: page; }
+  figure { margin: 0 0 6mm; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid #cbd5e1; display: block; }
+  figcaption { margin-top: 1.5mm; font-size: 9pt; color: #3c4858; }
+  figcaption b { color: #1b2430; }
+  .falta { border: 2px dashed #c0392b; color: #c0392b; padding: 12mm; text-align: center; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>WebSocket puro vs STOMP en la API de Clientes y Pedidos</h1>
+<p class="sub">DAM2 · Acceso a Datos · Guillermo Prat · Spring Boot 4 + PostgreSQL · <code>https://localhost:8443</code></p>
+
+<!-- ===================== BLOQUE A ===================== -->
+<h2>A. Explicación técnica</h2>
+
+<h3>A1. WebSocket frente a HTTP/REST en el dominio cliente/pedido</h3>
+<p>En REST el cliente siempre inicia la comunicación. Para que un panel vea pedidos nuevos tendría que preguntar cada pocos segundos (polling): la mayoría de esas peticiones vuelven vacías y aun así los cambios llegan con retraso. WebSocket empieza como una petición HTTP (<code>Upgrade: websocket</code> → <code>101 Switching Protocols</code>) y deja la conexión abierta en los dos sentidos. Así, cuando <code>ClienteService</code> guarda un pedido o cambia el estado de un cliente, el servidor lo envía en ese momento a todos los paneles abiertos.</p>
+<p>REST no se sustituye. Crear un pedido sigue siendo <code>POST /api/clientes/{id}/pedidos</code>, con su seguridad y su código de respuesta. WebSocket solo añade un canal de salida para avisar.</p>
+<ul>
+  <li><b>Merece la pena</b> cuando varias personas trabajan sobre los mismos datos y deben ver los cambios de otros al instante (pedidos entrantes, stock, estado de envíos), o cuando el polling generaría tráfico inútil.</li>
+  <li><b>No merece la pena</b> en operaciones de pedir y recibir respuesta (REST es mejor, con caché y códigos HTTP), con datos que cambian poco, o cuando solo hace falta enviar del servidor al cliente: ahí SSE es más simple. Tiene un coste: cada conexión abierta ocupa memoria, y con varias instancias hace falta un broker externo para que el aviso llegue a todos.</li>
+</ul>
+
+<h3>A2. Arquitectura orientada a mensajes y papel del broker</h3>
+<p>En una arquitectura orientada a mensajes (MOM), el productor no llama al consumidor: publica en un <b>destino</b>, y el <b>message broker</b> reparte el mensaje a los suscritos. El productor no sabe cuántos consumidores hay, así que se pueden añadir o quitar consumidores sin tocarlo. En esta práctica la idea se aplica dos veces:</p>
+<div class="flujo">POST / PATCH ─▶ ClienteController ─▶ ClienteService ─▶ guarda en PostgreSQL
+                                                   └─▶ publishEvent(PedidoCreadoEvento | ClienteEstadoCambiadoEvento)
+                                                                 │ @TransactionalEventListener(AFTER_COMMIT)
+                          ┌──────────────────────────────────────┴───────────────────────────┐
+                 WebSocketPuroService                                              StompService
+          recorre sus sesiones y envía JSON                     convertAndSend("/topic/pedidos" | "/topic/clientes")
+                          │                                                                  │ broker simple
+          ws-puro.html (todas las pestañas)                           stomp.html (solo los suscritos al topic)</div>
+<table>
+  <tr><th></th><th>WebSocket puro (<code>/ws/puro</code>)</th><th>STOMP (<code>/ws/stomp</code>)</th></tr>
+  <tr><td>Conexiones</td><td>Las guardo yo (<code>ConcurrentHashMap</code> en <code>WebSocketPuroService</code>)</td><td>Las gestiona el broker de Spring</td></tr>
+  <tr><td>Reparto</td><td>Broadcast: todos reciben todo y el navegador filtra por <code>tipo</code></td><td>Por destino: cada cliente se suscribe a los <code>/topic</code> que quiere</td></tr>
+  <tr><td>Concurrencia</td><td>A mano: <code>sendMessage</code> no es thread-safe → <code>ConcurrentWebSocketSessionDecorator</code></td><td>Resuelta por el broker</td></tr>
+  <tr><td>Desconexión</td><td><code>afterConnectionClosed</code> / <code>handleTransportError</code> quitan la sesión</td><td>El broker borra las suscripciones de la sesión</td></tr>
+  <tr><td>Ventajas</td><td>Sin dependencias, control total, fácil de depurar</td><td>Enrutado y formato estándar; se puede cambiar por RabbitMQ sin tocar los servicios</td></tr>
+  <tr><td>Inconvenientes</td><td>Reinventas suscripciones y seguridad de hilos; cada mensaje nuevo toca el código de envío</td><td>Otra capa que conocer, librería en el cliente, mensajes más grandes</td></tr>
+</table>
+<p><b>Criterio:</b> puro para un único tipo de aviso con pocos clientes, o para un protocolo propio. STOMP cuando hay varios tipos de mensaje, clientes que solo quieren una parte, o previsión de escalar. En esta API elegiría STOMP.</p>
+
+<h3>A3. Comprensión personal</h3>
+<div class="personal">
+  <p><!-- PÁRRAFO PERSONAL: pégalo aquí cuando esté revisado (docs/MEMORIA_websocket_stomp.md, apartado A3) --><i>[Párrafo personal pendiente]</i></p>
+</div>
+
+<!-- ===================== BLOQUE B ===================== -->
+<h2 class="salto">B. Evidencias</h2>
+
+<figure><img src="ws_01_arbol.png" onerror="this.outerHTML='<div class=falta>Falta ws_01_arbol.png</div>'">
+  <figcaption><b>B1. Estructura.</b> Cada pieza en su capa: <code>config/websocket</code> (cableado), <code>controller/websocket</code> (handler), <code>dto/evento</code>, <code>service/websocket</code>, dashboards en <code>static/dashboard</code>.</figcaption></figure>
+
+<figure><img src="ws_02_application_consola.png" onerror="this.outerHTML='<div class=falta>Falta ws_02_application_consola.png</div>'">
+  <figcaption><b>B2. Arranque.</b> <code>ClienteApplication</code> comentada y consola sin errores (Tomcat en 8443 https).</figcaption></figure>
+
+<figure class="salto"><img src="ws_03_puro_conectado.png" onerror="this.outerHTML='<div class=falta>Falta ws_03_puro_conectado.png</div>'">
+  <figcaption><b>B3. WebSocket puro · conexión.</b> Handshake <code>101 Switching Protocols</code> en <code>/ws/puro</code>.</figcaption></figure>
+
+<figure><img src="ws_04_puro_pedido.png" onerror="this.outerHTML='<div class=falta>Falta ws_04_puro_pedido.png</div>'">
+  <figcaption><b>B4. WebSocket puro · pedido.</b> <code>POST /api/clientes/1/pedidos</code> → 200 y fila <code>PEDIDO_CREADO</code> en el dashboard.</figcaption></figure>
+
+<figure class="salto"><img src="ws_05_puro_cliente.png" onerror="this.outerHTML='<div class=falta>Falta ws_05_puro_cliente.png</div>'">
+  <figcaption><b>B5. WebSocket puro · estado del cliente.</b> <code>PATCH /api/clientes/1/activo?valor=false</code> → <code>CLIENTE_ESTADO</code>.</figcaption></figure>
+
+<figure><img src="ws_06_stomp_suscripcion.png" onerror="this.outerHTML='<div class=falta>Falta ws_06_stomp_suscripcion.png</div>'">
+  <figcaption><b>B6. STOMP · conexión y suscripción.</b> Frames <code>CONNECT</code> / <code>CONNECTED</code> y <code>SUBSCRIBE</code> a <code>/topic/pedidos</code> y <code>/topic/clientes</code>.</figcaption></figure>
+
+<figure class="salto"><img src="ws_07_stomp_pedido.png" onerror="this.outerHTML='<div class=falta>Falta ws_07_stomp_pedido.png</div>'">
+  <figcaption><b>B7. STOMP · pedido en directo.</b> <code>POST</code> → 200 y <code>MESSAGE</code> en <code>/topic/pedidos</code>.</figcaption></figure>
+
+<figure><img src="ws_08_stomp_filtro.png" onerror="this.outerHTML='<div class=falta>Falta ws_08_stomp_filtro.png</div>'">
+  <figcaption><b>B8. STOMP · suscripción selectiva.</b> Tras <code>UNSUBSCRIBE</code> de <code>/topic/clientes</code>, el <code>PATCH</code> no llega a este cliente; los pedidos sí.</figcaption></figure>
+
+<figure class="salto"><img src="ws_09_dos_pestanas.png" onerror="this.outerHTML='<div class=falta>Falta ws_09_dos_pestanas.png</div>'">
+  <figcaption><b>B9. Concurrencia.</b> Dos pestañas (identificadores distintos) reciben el mismo pedido a la vez.</figcaption></figure>
+
+<figure><img src="ws_10_desconexion.png" onerror="this.outerHTML='<div class=falta>Falta ws_10_desconexion.png</div>'">
+  <figcaption><b>B10. Desconexión.</b> Pestaña A desconectada: el <code>POST</code> sigue devolviendo 200 y la pestaña B recibe el aviso.</figcaption></figure>
+
+<figure class="salto"><img src="ws_11_reconexion.png" onerror="this.outerHTML='<div class=falta>Falta ws_11_reconexion.png</div>'">
+  <figcaption><b>B11. Reconexión.</b> Al parar y arrancar la API, el dashboard reintenta y se reconecta solo.</figcaption></figure>
+
+<figure><img src="ws_12_emulador.png" onerror="this.outerHTML='<div class=falta>Falta ws_12_emulador.png</div>'">
+  <figcaption><b>B12. APIClientsEmulator.</b> 12 peticiones desde 4 hilos con un corte brusco y un cierre limpio a mitad: 12/12 con 200; el dashboard que sigue vivo recibe todos los avisos.</figcaption></figure>
+
+<figure><img src="ws_13_log_servidor.png" onerror="this.outerHTML='<div class=falta>Falta ws_13_log_servidor.png</div>'">
+  <figcaption><b>B13. Servidor.</b> Las sesiones cerradas se eliminan y el envío continúa con las restantes.</figcaption></figure>
+
+</body>
+</html>
