@@ -1,7 +1,7 @@
 package com.example.cliente.security;
 
-import com.example.cliente.entity.Usuario;
-import com.example.cliente.repositories.UsuarioRepository;
+import com.example.cliente.entity.sql.Usuario;
+import com.example.cliente.repositories.sql.UsuarioRepository;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;

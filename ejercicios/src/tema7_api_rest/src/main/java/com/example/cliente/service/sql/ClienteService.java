@@ -1,23 +1,24 @@
-package com.example.cliente.service;
+package com.example.cliente.service.sql;
 
 import com.example.cliente.dto.ClientePedidoDTO;
 import com.example.cliente.dto.ClienteRequestDTO;
 import com.example.cliente.dto.ClienteResponseDTO;
 import com.example.cliente.dto.PedidoDTO;
-import com.example.cliente.entity.Cliente;
-import com.example.cliente.entity.Pedido;
-import com.example.cliente.entity.PermisoCliente;
+import com.example.cliente.entity.sql.Cliente;
+import com.example.cliente.entity.sql.Pedido;
+import com.example.cliente.entity.sql.PermisoCliente;
 import com.example.cliente.entity.TipoCliente;
-import com.example.cliente.mapper.ClienteMapper;
-import com.example.cliente.mapper.PedidoMapper;
-import com.example.cliente.repositories.ClienteRepository;
-import com.example.cliente.repositories.PedidoRepository;
-import com.example.cliente.repositories.PermisosClienteRepository;
+import com.example.cliente.mapper.sql.ClienteMapper;
+import com.example.cliente.mapper.sql.PedidoMapper;
+import com.example.cliente.repositories.sql.ClienteRepository;
+import com.example.cliente.repositories.sql.PedidoRepository;
+import com.example.cliente.repositories.sql.PermisosClienteRepository;
 import com.example.cliente.security.UsuarioActual;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.example.cliente.service.elastic.PedidoService;
 
 import java.util.List;
 
@@ -35,14 +36,16 @@ public class ClienteService {
     private final PedidoMapper pedidoMapper;
     private final PermisosClienteRepository permisosClienteRepository;
     private final UsuarioActual usuarioActual;
+    private final PedidoService pedidoService;   // NUEVO
 
-    public ClienteService(ClienteRepository clienteRepository, ClienteMapper clienteMapper, PedidoRepository pedidoRepository, PedidoMapper pedidoMapper, PermisosClienteRepository permisosClienteRepository, UsuarioActual usuarioActual) {
+    public ClienteService(ClienteRepository clienteRepository, ClienteMapper clienteMapper, PedidoRepository pedidoRepository, PedidoMapper pedidoMapper, PermisosClienteRepository permisosClienteRepository, UsuarioActual usuarioActual, PedidoService pedidoService) {
         this.clienteRepository = clienteRepository;
         this.clienteMapper = clienteMapper;
         this.pedidoRepository = pedidoRepository;
         this.pedidoMapper = pedidoMapper;
         this.permisosClienteRepository = permisosClienteRepository;
         this.usuarioActual = usuarioActual;
+        this.pedidoService = pedidoService;
     }
 
     /** Método que realiza un select en la tabla de CLIENT_PERMISSION
@@ -177,6 +180,7 @@ public class ClienteService {
         // creacion del nuevo pedido
         Pedido pedidoMap = pedidoMapper.toEntity(dto, cliente);
         Pedido pedido = pedidoRepository.save(pedidoMap);
+        pedidoService.indexar(pedido);   // NUEVO: copia el pedido al índice de Elasticsearch
         return pedidoMapper.toDto(pedido);
     }
 

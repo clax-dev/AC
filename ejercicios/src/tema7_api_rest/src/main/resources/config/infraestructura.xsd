@@ -67,6 +67,15 @@
                     </xs:complexType>
                 </xs:element>
 
+                <xs:element name="elasticsearch">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="host" type="xs:string"/>
+                            <xs:element name="puerto" type="xs:positiveInteger"/>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+
             </xs:sequence>
         </xs:complexType>
     </xs:element>

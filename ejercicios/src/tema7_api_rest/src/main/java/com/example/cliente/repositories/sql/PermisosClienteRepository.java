@@ -1,6 +1,6 @@
-package com.example.cliente.repositories;
+package com.example.cliente.repositories.sql;
 
-import com.example.cliente.entity.PermisoCliente;
+import com.example.cliente.entity.sql.PermisoCliente;
 import com.example.cliente.entity.TipoCliente;
 import org.springframework.data.jpa.repository.JpaRepository;
 

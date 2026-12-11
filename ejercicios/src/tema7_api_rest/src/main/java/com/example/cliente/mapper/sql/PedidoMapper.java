@@ -1,9 +1,8 @@
-package com.example.cliente.mapper;
+package com.example.cliente.mapper.sql;
 
-import com.example.cliente.dto.ClienteResponseDTO;
 import com.example.cliente.dto.PedidoDTO;
-import com.example.cliente.entity.Cliente;
-import com.example.cliente.entity.Pedido;
+import com.example.cliente.entity.sql.Cliente;
+import com.example.cliente.entity.sql.Pedido;
 import org.springframework.stereotype.Component;
 
 @Component

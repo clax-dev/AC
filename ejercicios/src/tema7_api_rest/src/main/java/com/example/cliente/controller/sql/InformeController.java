@@ -1,6 +1,6 @@
-package com.example.cliente.controller;
+package com.example.cliente.controller.sql;
 
-import com.example.cliente.service.InformeService;
+import com.example.cliente.service.sql.InformeService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

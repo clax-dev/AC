@@ -70,6 +70,8 @@ public final class XMLConfigurationLoader {
                 Element ssl = section(servidor, "ssl");
                 Element baseDatos = section(root, "baseDatos");
                 Element jpa = section(root, "jpa");
+                // sección nueva: conexión con Elasticsearch (base de datos documental)
+                Element elasticsearch = section(root, "elasticsearch");
 
                 Properties properties = new Properties();
 
@@ -172,6 +174,12 @@ public final class XMLConfigurationLoader {
                 properties.setProperty(
                         "spring.jpa.open-in-view",
                         value(jpa, "open-in-view")
+                );
+
+                // construye la URI de Elasticsearch con <host> y <puerto> del XML (antes: valor por defecto oculto de Spring)
+                properties.setProperty(
+                        "spring.elasticsearch.uris",
+                        "http://" + value(elasticsearch, "host") + ":" + value(elasticsearch, "puerto")
                 );
 
                 return properties;

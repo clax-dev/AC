@@ -1,7 +1,7 @@
-package com.example.cliente.controller;
+package com.example.cliente.controller.sql;
 
 import com.example.cliente.dto.AdminResumeDTO;
-import com.example.cliente.service.AdminService;
+import com.example.cliente.service.sql.AdminService;
 import com.example.cliente.lector.MigracionService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;

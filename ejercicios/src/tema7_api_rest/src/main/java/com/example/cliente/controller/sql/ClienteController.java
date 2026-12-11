@@ -1,11 +1,10 @@
-package com.example.cliente.controller;
+package com.example.cliente.controller.sql;
 
 import com.example.cliente.dto.ClientePedidoDTO;
 import com.example.cliente.dto.ClienteRequestDTO;
 import com.example.cliente.dto.ClienteResponseDTO;
 import com.example.cliente.dto.PedidoDTO;
-import com.example.cliente.entity.Cliente;
-import com.example.cliente.service.ClienteService;
+import com.example.cliente.service.sql.ClienteService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;

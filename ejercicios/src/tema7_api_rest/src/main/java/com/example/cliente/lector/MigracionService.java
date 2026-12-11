@@ -1,14 +1,14 @@
 package com.example.cliente.lector;
 
-import com.example.cliente.entity.Cliente;
-import com.example.cliente.entity.Empresa;
-import com.example.cliente.entity.Pedido;
-import com.example.cliente.entity.Persona;
+import com.example.cliente.entity.sql.Cliente;
+import com.example.cliente.entity.sql.Empresa;
+import com.example.cliente.entity.sql.Pedido;
+import com.example.cliente.entity.sql.Persona;
 import com.example.cliente.entity.TipoCliente;
-import com.example.cliente.repositories.ClienteRepository;
-import com.example.cliente.repositories.EmpresaRepository;
-import com.example.cliente.repositories.PedidoRepository;
-import com.example.cliente.repositories.PersonaRepository;
+import com.example.cliente.repositories.sql.ClienteRepository;
+import com.example.cliente.repositories.sql.EmpresaRepository;
+import com.example.cliente.repositories.sql.PedidoRepository;
+import com.example.cliente.repositories.sql.PersonaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

@@ -33,4 +33,10 @@
         <format-sql>true</format-sql>
         <open-in-view>false</open-in-view>
     </jpa>
+
+    <elasticsearch>
+        <host>localhost</host>
+        <puerto>9200</puerto>                                            <!-- el que expone docker-compose -->
+    </elasticsearch>
+
 </infraestructura>

@@ -1,4 +1,4 @@
-package com.example.cliente.entity;
+package com.example.cliente.entity.sql;
 
 import jakarta.persistence.*;
 

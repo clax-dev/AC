@@ -1,10 +1,6 @@
-package com.example.cliente.entity;
+package com.example.cliente.entity.sql;
 
 import jakarta.persistence.*;
-
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
 
 // atributo tiene que ser un objeto ROL
 

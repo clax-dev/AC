@@ -1,5 +1,6 @@
-package com.example.cliente.entity;
+package com.example.cliente.entity.sql;
 
+import com.example.cliente.entity.TipoPermiso;
 import jakarta.persistence.*;
 
 @Entity

@@ -1,7 +1,7 @@
-package com.example.cliente.service;
+package com.example.cliente.service.sql;
 
-import com.example.cliente.entity.Pedido;
-import com.example.cliente.repositories.PedidoRepository;
+import com.example.cliente.entity.sql.Pedido;
+import com.example.cliente.repositories.sql.PedidoRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;

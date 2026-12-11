@@ -1,6 +1,7 @@
-package com.example.cliente.entity;
+package com.example.cliente.entity.sql;
 
 
+import com.example.cliente.entity.TipoRol;
 import jakarta.persistence.*;
 
 @Entity

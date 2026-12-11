@@ -1,6 +1,6 @@
-package com.example.cliente.repositories;
+package com.example.cliente.repositories.sql;
 
-import com.example.cliente.entity.Usuario;
+import com.example.cliente.entity.sql.Usuario;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

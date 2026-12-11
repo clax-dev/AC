@@ -1,10 +1,10 @@
-package com.example.cliente.service;
+package com.example.cliente.service.sql;
 
 import com.example.cliente.dto.AdminResumeDTO;
-import com.example.cliente.repositories.ClienteRepository;
-import com.example.cliente.repositories.PedidoRepository;
-import com.example.cliente.repositories.PermisosClienteRepository;
-import com.example.cliente.repositories.UsuarioRepository;
+import com.example.cliente.repositories.sql.ClienteRepository;
+import com.example.cliente.repositories.sql.PedidoRepository;
+import com.example.cliente.repositories.sql.PermisosClienteRepository;
+import com.example.cliente.repositories.sql.UsuarioRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

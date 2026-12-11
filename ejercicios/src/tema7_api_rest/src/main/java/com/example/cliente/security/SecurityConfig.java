@@ -68,6 +68,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/informes/metricas").hasRole("ADMIN")
                         // pedir informes, ver su estado y escuchar la notificacion SSE, los tres roles
                         .requestMatchers("/api/informes/**").hasAnyRole("ADMIN", "SALES", "USER")
+                        // volcado completo: operación de administración
+                        .requestMatchers(HttpMethod.POST, "/api/pedidos/sincronizar").hasRole("ADMIN")
+                        // búsquedas: solo lectura, como los informes
+                        .requestMatchers(HttpMethod.GET, "/api/pedidos/**").hasAnyRole("ADMIN", "SALES", "USER")
                         // el resto denegado por defecto (403)
                         .anyRequest().denyAll())
                 .httpBasic(Customizer.withDefaults());

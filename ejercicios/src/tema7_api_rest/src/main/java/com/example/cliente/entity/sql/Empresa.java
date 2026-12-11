@@ -1,4 +1,4 @@
-package com.example.cliente.entity;
+package com.example.cliente.entity.sql;
 
 import jakarta.persistence.*;
 
@@ -28,4 +28,10 @@ public class Empresa {
     private String email;
     private String telefono;
     private String sector;
+
+
+
+    public String getRazonSocial() { return razon_social; }
+    public String getSector() { return sector; }
 }
+
